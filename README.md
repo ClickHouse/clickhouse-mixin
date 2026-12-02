@@ -50,9 +50,3 @@ To manually generate the Private dashboards locally, run:
 BLOB_STORAGE=s3 python3 .github/scripts/convert_private.py dashboard.json dashboard_private.json
 BLOB_STORAGE=azure python3 .github/scripts/convert_private.py dashboard.json dashboard_private_azure.json
 ```
-
-To test the Private converter, run:
-
-```shell
-uvx pytest -q
-```
