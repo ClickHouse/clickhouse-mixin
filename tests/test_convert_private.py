@@ -1,6 +1,7 @@
 """Tests for the ClickHouse Private dashboard conversion and its object storage row."""
 
 import copy
+import dataclasses
 import json
 import re
 import subprocess
@@ -9,12 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from blob_storage import AZURE, S3, SERVER_SELECTOR
-from convert_private import blob_storage_provider, convert, exprs
+from convert_private import BLOB_STORAGES, convert, exprs, selected_blob_storage
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / ".github" / "scripts" / "convert_private.py"
 CLOUD_DASHBOARD = json.loads((ROOT / "dashboard.json").read_text(encoding="utf-8"))
+S3 = BLOB_STORAGES["s3"]
+AZURE = BLOB_STORAGES["azure"]
+SERVER_SELECTOR = 'namespace="$namespace", app="c-$service_name-server"'
 
 S3_METRIC = re.compile(r"ClickHouse\w+_(Disk)?S3|BufferFromS3|S3_ERROR")
 AZURE_METRIC = re.compile(r"Azure|AZURE")
@@ -131,8 +134,32 @@ def test_panel_id_collision_fails_with_hint():
     dashboard = copy.deepcopy(CLOUD_DASHBOARD)
     dashboard["panels"][0]["id"] = 1000
 
-    with pytest.raises(SystemExit, match="FIRST_PANEL_ID"):
+    with pytest.raises(SystemExit, match="renumber the panels"):
         convert(dashboard, S3)
+
+
+@pytest.mark.parametrize("provider", [S3, AZURE])
+def test_snippet_is_a_collapsed_row_starting_at_the_top(provider):
+    row = json.loads(provider.snippet.read_text(encoding="utf-8"))
+
+    assert row["type"] == "row"
+    assert row["gridPos"]["y"] == 0
+    assert min(panel["gridPos"]["y"] for panel in row["panels"]) == 1
+
+
+def test_missing_snippet_fails(tmp_path):
+    missing = dataclasses.replace(S3, snippet=tmp_path / "missing.json")
+
+    with pytest.raises(SystemExit, match="does not exist"):
+        convert(copy.deepcopy(CLOUD_DASHBOARD), missing)
+
+
+def test_invalid_snippet_fails(tmp_path):
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text("{", encoding="utf-8")
+
+    with pytest.raises(SystemExit, match="unable to parse"):
+        convert(copy.deepcopy(CLOUD_DASHBOARD), dataclasses.replace(S3, snippet=invalid))
 
 
 @pytest.mark.parametrize(("value", "expected"), [(None, S3), ("s3", S3), ("azure", AZURE)])
@@ -142,7 +169,7 @@ def test_blob_storage_env_selects_provider(monkeypatch, value, expected):
     else:
         monkeypatch.setenv("BLOB_STORAGE", value)
 
-    assert blob_storage_provider() is expected
+    assert selected_blob_storage() is expected
 
 
 @pytest.mark.parametrize("value", ["", "gcs", "Azure"])
@@ -150,7 +177,7 @@ def test_unknown_blob_storage_env_fails(monkeypatch, value):
     monkeypatch.setenv("BLOB_STORAGE", value)
 
     with pytest.raises(SystemExit, match="unsupported BLOB_STORAGE"):
-        blob_storage_provider()
+        selected_blob_storage()
 
 
 def test_cli_writes_azure_dashboard(tmp_path):

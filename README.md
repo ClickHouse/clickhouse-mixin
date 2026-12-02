@@ -28,8 +28,12 @@ python3 .github/scripts/convert.py dashboard.json dashboard_byoc.json
 ### Private object storage variants
 
 ClickHouse reports S3-compatible object storage and Azure Blob Storage with different metrics, so the Private
-dashboard comes in two variants. They differ only in the collapsed "Object Storage" row and in the page cache hit
-rate panel:
+dashboard comes in two variants. The converter appends the collapsed "Object Storage" row from
+`blob_storage/s3.json` or `blob_storage/azure.json`, depending on `BLOB_STORAGE`. Apart from that row, the variants
+differ only in the page cache hit rate panel, which counts Azure reads in the Azure variant.
+
+To change the row, edit the snippet (for example, export a row from Grafana). Keep grid positions relative to the
+top of the row: the row at `y: 0`, its panels from `y: 1`. The converter moves the row below the other panels.
 
 | File | Object storage | Generated with |
 |------|----------------|----------------|

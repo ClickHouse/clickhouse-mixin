@@ -4,12 +4,14 @@ on:
   push:
     paths:
       - "dashboard.json"
+      - "blob_storage/**"
       - ".github/scripts/**"
       - "tests/**"
       - "pyproject.toml"
   pull_request:
     paths:
       - "dashboard.json"
+      - "blob_storage/**"
       - ".github/scripts/**"
       - "tests/**"
       - "pyproject.toml"

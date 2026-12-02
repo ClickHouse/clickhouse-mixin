@@ -1,6 +1,6 @@
 # ClickHouse Private Mixin
 /.github/scripts/convert_private.py @ClickHouse/airgap
-/.github/scripts/blob_storage.py @ClickHouse/airgap
+/blob_storage/ @ClickHouse/airgap
 /dashboard_private.json @ClickHouse/airgap
 /dashboard_private_azure.json @ClickHouse/airgap
 /tests/test_convert_private.py @ClickHouse/airgap
