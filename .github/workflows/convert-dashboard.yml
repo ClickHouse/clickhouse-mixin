@@ -4,13 +4,13 @@ on:
   push:
     paths:
       - "dashboard.json"
-      - ".github/scripts/convert.py"
-      - ".github/scripts/convert_private.py"
+      - "blob_storage/**"
+      - ".github/scripts/**"
   pull_request:
     paths:
       - "dashboard.json"
-      - ".github/scripts/convert.py"
-      - ".github/scripts/convert_private.py"
+      - "blob_storage/**"
+      - ".github/scripts/**"
   workflow_dispatch:
 
 permissions:
@@ -22,13 +22,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 # zizmor: ignore[artipacked] the job pushes with the persisted token; artifacts are single JSON files
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           ref: ${{ github.head_ref || github.ref_name }}
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.x"
 
@@ -36,41 +36,53 @@ jobs:
         run: |
           cp dashboard_byoc.json dashboard_byoc.json.old || touch dashboard_byoc.json.old
           cp dashboard_private.json dashboard_private.json.old || touch dashboard_private.json.old
+          cp dashboard_private_azure.json dashboard_private_azure.json.old || touch dashboard_private_azure.json.old
 
       - name: Run converters
         run: |
           python3 .github/scripts/convert.py dashboard.json dashboard_byoc.json
-          python3 .github/scripts/convert_private.py dashboard.json dashboard_private.json
+          BLOB_STORAGE=s3 python3 .github/scripts/convert_private.py dashboard.json dashboard_private.json
+          BLOB_STORAGE=azure python3 .github/scripts/convert_private.py dashboard.json dashboard_private_azure.json
 
       - name: Check if generated dashboards changed
         id: check_changes
         run: |
-          if cmp -s dashboard_byoc.json.old dashboard_byoc.json && cmp -s dashboard_private.json.old dashboard_private.json; then
+          if cmp -s dashboard_byoc.json.old dashboard_byoc.json \
+            && cmp -s dashboard_private.json.old dashboard_private.json \
+            && cmp -s dashboard_private_azure.json.old dashboard_private_azure.json; then
             echo "Files are identical"
-            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "Files are different"
-            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "Changed: $([ -s $GITHUB_OUTPUT ] && grep changed $GITHUB_OUTPUT || echo 'not set')"
+          echo "Changed: $([ -s "$GITHUB_OUTPUT" ] && grep changed "$GITHUB_OUTPUT" || echo 'not set')"
 
       - name: Upload dashboard_byoc.json artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: byoc-dashboard
           path: dashboard_byoc.json
 
       - name: Upload dashboard_private.json artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: private-dashboard
           path: dashboard_private.json
 
+      - name: Upload dashboard_private_azure.json artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: private-azure-dashboard
+          path: dashboard_private_azure.json
+
       - name: Commit and push changes
         if: steps.check_changes.outputs.changed == 'true'
+        env:
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           git config --global user.name 'GitHub Actions Bot'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git add dashboard_byoc.json dashboard_private.json
+          git add dashboard_byoc.json dashboard_private.json dashboard_private_azure.json
           git commit -m "chore: update generated dashboards from dashboard.json [skip ci]"
-          git push origin HEAD:${{ github.head_ref || github.ref_name }}
+          git push origin "HEAD:$TARGET_BRANCH"
